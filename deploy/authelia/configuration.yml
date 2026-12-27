@@ -1,0 +1,42 @@
+server:
+  address: 'tcp://0.0.0.0:9091'
+  endpoints:
+    authz:
+      auth-request/basic:
+        implementation: 'AuthRequest'
+        authn_strategies:
+          - name: 'HeaderAuthorization'
+            schemes:
+              - 'Basic'
+
+authentication_backend:
+  password_reset:
+    disable: true
+  file:
+    path: '/config/users_database.yml'
+    watch: false
+
+access_control:
+  default_policy: 'deny'
+  rules:
+    - domain: '127.0.0.1'
+      policy: 'one_factor'
+      subject: 'group:nevis-users'
+
+# Only the Basic authorization endpoint is exposed through nginx. These secure
+# portal URLs are required by Authelia validation and must be adapted if the
+# interactive portal is enabled later.
+session:
+  cookies:
+    - domain: '127.0.0.1'
+      authelia_url: 'https://127.0.0.1/'
+
+storage:
+  postgres:
+    address: 'tcp://db:5432'
+    database: 'authelia'
+    schema: 'public'
+
+notifier:
+  filesystem:
+    filename: '/data/notification.txt'

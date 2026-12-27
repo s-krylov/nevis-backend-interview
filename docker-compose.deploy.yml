@@ -1,0 +1,132 @@
+name: nevis-search-deploy
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nevis
+      POSTGRES_USER: nevis
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nevis -d nevis"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks:
+      - backend
+
+  authelia-db-init:
+    image: pgvector/pgvector:pg16
+    restart: "no"
+    environment:
+      AUTHELIA_DB_USERNAME: ${AUTHELIA_DB_USERNAME:?AUTHELIA_DB_USERNAME is required}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    secrets:
+      - AUTHELIA_STORAGE_POSTGRES_PASSWORD
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        role_password="$$(cat /run/secrets/AUTHELIA_STORAGE_POSTGRES_PASSWORD)"
+        export PGPASSWORD="$${DB_PASSWORD}"
+        psql --host db --username nevis --dbname postgres --quiet \
+          --set=ON_ERROR_STOP=1 \
+          --set=role="$${AUTHELIA_DB_USERNAME}" \
+          --set=role_password="$${role_password}" <<'SQL'
+        SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'role', :'role_password')
+        WHERE NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = :'role')
+        \gexec
+        SELECT format('ALTER ROLE %I LOGIN PASSWORD %L', :'role', :'role_password')
+        \gexec
+        SELECT format('CREATE DATABASE authelia OWNER %I', :'role')
+        WHERE NOT EXISTS (SELECT FROM pg_catalog.pg_database WHERE datname = 'authelia')
+        \gexec
+        SQL
+
+  api:
+    image: ${API_IMAGE:-nevis-search-api:local}
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/nevis
+      DB_USERNAME: nevis
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      SERVER_PORT: 8181
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms256m -Xmx2g}
+    volumes:
+      - djl-cache:/home/app/.djl.ai
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8181/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    networks:
+      - backend
+
+  authelia:
+    image: authelia/authelia:4.39.28
+    restart: unless-stopped
+    environment:
+      AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE: /run/secrets/AUTHELIA_STORAGE_ENCRYPTION_KEY
+      AUTHELIA_STORAGE_POSTGRES_USERNAME: ${AUTHELIA_DB_USERNAME:?AUTHELIA_DB_USERNAME is required}
+      AUTHELIA_STORAGE_POSTGRES_PASSWORD_FILE: /run/secrets/AUTHELIA_STORAGE_POSTGRES_PASSWORD
+    secrets:
+      - AUTHELIA_STORAGE_ENCRYPTION_KEY
+      - AUTHELIA_STORAGE_POSTGRES_PASSWORD
+    volumes:
+      - ./deploy/authelia/configuration.yml:/config/configuration.yml:ro
+      - ./deploy/authelia/users_database.yml:/config/users_database.yml:ro
+      - authelia-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+      authelia-db-init:
+        condition: service_completed_successfully
+    networks:
+      - backend
+
+  nginx:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      api:
+        condition: service_healthy
+      authelia:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--output-document=/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - edge
+      - backend
+
+networks:
+  edge:
+  backend:
+
+volumes:
+  postgres-data:
+  djl-cache:
+  authelia-data:
+
+secrets:
+  AUTHELIA_STORAGE_ENCRYPTION_KEY:
+    file: ./deploy/secrets/AUTHELIA_STORAGE_ENCRYPTION_KEY
+  AUTHELIA_STORAGE_POSTGRES_PASSWORD:
+    file: ./deploy/secrets/AUTHELIA_STORAGE_POSTGRES_PASSWORD

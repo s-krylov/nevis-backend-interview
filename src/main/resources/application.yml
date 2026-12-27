@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: nevis-search
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/nevis}
+    username: ${DB_USERNAME:nevis}
+    password: ${DB_PASSWORD:nevis}
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+embedding:
+  model-url: ${EMBEDDING_MODEL_URL:djl://ai.djl.huggingface.pytorch/sentence-transformers/all-MiniLM-L6-v2}
+  expected-dimensions: ${EMBEDDING_DIMENSIONS:384}
+  lock-wait-timeout-seconds: ${EMBEDDING_LOCK_WAIT_TIMEOUT_SECONDS:30}
+  cache-size: ${EMBEDDING_CACHE_SIZE:1000}
+  warm-up: ${EMBEDDING_WARM_UP:true}
+
+search:
+  semantic-threshold: ${SEARCH_SEMANTIC_THRESHOLD:0.25}
+  candidates-limit: ${SEARCH_CANDIDATES_LIMIT:50}
+  default-limit: ${SEARCH_DEFAULT_LIMIT:20}
+
+logging:
+  level:
+    com.nevis.search: INFO
