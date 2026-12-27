@@ -50,6 +50,18 @@ services:
         \gexec
         SQL
 
+  api-cache-init:
+    image: ${API_IMAGE:-nevis-search-api:local}
+    user: "0:0"
+    restart: "no"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        chown -R 10001:10001 /home/app/.djl.ai
+        chmod 755 /home/app/.djl.ai
+    volumes:
+      - djl-cache:/home/app/.djl.ai
+
   api:
     image: ${API_IMAGE:-nevis-search-api:local}
     restart: unless-stopped
@@ -64,6 +76,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      api-cache-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost:8181/actuator/health"]
       interval: 10s
