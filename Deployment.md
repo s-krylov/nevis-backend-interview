@@ -17,7 +17,14 @@ AUTHELIA_DB_PASSWORD="$(openssl rand -hex 32)"
 unset AUTHELIA_DB_PASSWORD
 ```
 
-Here, `demo` is the API username. The script generates its password and prints it once; save it securely. It also creates `.env.deploy` and the required Authelia configuration and secrets. Existing files are not overwritten, so skip this step if credentials already exist.
+Here, `demo` is the API username. The script generates its password and prints it **once at the end of the terminal output**:
+
+```text
+API username: demo
+API password: <generated-password>
+```
+
+Save the password from this terminal output securely. It is not written to `.env.deploy` or `deploy/secrets`; `deploy/authelia/users_database.yml` contains only its Argon2id hash, so the original password cannot be recovered later. The script also creates `.env.deploy` and the required Authelia configuration and secrets. Existing files are not overwritten, so skip this step if credentials already exist.
 
 ## 2. Build and start
 
