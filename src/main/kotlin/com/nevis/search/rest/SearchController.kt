@@ -40,6 +40,8 @@ class SearchController(
                 snippet = hit.snippet,
                 name = hit.name,
                 email = hit.email,
+                description = hit.description,
+                socialLinks = hit.socialLinks,
             )
         }
 

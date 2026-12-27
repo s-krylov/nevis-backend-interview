@@ -44,6 +44,8 @@ class SearchServiceImpl(
                 key = SearchKey(SearchHitType.CLIENT, ranked.candidate.client.id),
                 name = ranked.candidate.client.fullName,
                 email = ranked.candidate.client.email,
+                description = ranked.candidate.client.description?.takeIf { it.isNotBlank() },
+                socialLinks = ranked.candidate.client.socialLinks,
                 matchedBy = ranked.matchedBy,
             )
         }
@@ -88,6 +90,8 @@ class SearchServiceImpl(
         key = SearchKey(SearchHitType.CLIENT, client.id),
         name = client.fullName,
         email = client.email,
+        description = client.description?.takeIf { it.isNotBlank() },
+        socialLinks = client.socialLinks,
         matchedBy = listOf("description_semantic"),
     )
 

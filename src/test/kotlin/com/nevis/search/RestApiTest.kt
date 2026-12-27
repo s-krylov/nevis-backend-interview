@@ -144,6 +144,8 @@ class RestApiTest {
             key = SearchKey(SearchHitType.CLIENT, clientId),
             name = "Jane Doe",
             email = "jane@neviswealth.com",
+            description = "Experienced financial advisor",
+            socialLinks = listOf(URI.create("https://www.linkedin.com/in/jane-doe")),
             matchedBy = listOf("email"),
         )
         every { searchService.search(any(), any()) } returns
@@ -158,6 +160,28 @@ class RestApiTest {
             .andExpect(jsonPath("$[0].type").value("client"))
             .andExpect(jsonPath("$[0].id").value(clientId.toString()))
             .andExpect(jsonPath("$[0].email").value("jane@neviswealth.com"))
+            .andExpect(jsonPath("$[0].description").value("Experienced financial advisor"))
+            .andExpect(jsonPath("$[0].social_links[0]").value("https://www.linkedin.com/in/jane-doe"))
+    }
+
+    @Test
+    fun `search endpoint omits a null client description`() {
+        val hit = SearchHit(
+            key = SearchKey(SearchHitType.CLIENT, UUID.randomUUID()),
+            name = "Jane Doe",
+            email = "jane@neviswealth.com",
+            description = null,
+            matchedBy = listOf("email"),
+        )
+        every { searchService.search(any(), any()) } returns
+            SearchOutcome(
+                hits = listOf(ScoredSearchHit(hit, 0.5, 1, listOf("email"))),
+                semanticDegraded = false,
+            )
+
+        mockMvc.perform(get("/search").param("q", "NevisWealth"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$[0].description").doesNotExist())
     }
 
     @Test

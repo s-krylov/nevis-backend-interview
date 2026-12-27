@@ -6,6 +6,7 @@ import com.nevis.search.component.WeightedRrf
 import com.nevis.search.component.embedding.EmbeddingProvider
 import com.nevis.search.error.EmbeddingException
 import com.nevis.search.model.ClientRecord
+import com.nevis.search.model.ClientSearchCandidate
 import com.nevis.search.model.ClientSemanticCandidate
 import com.nevis.search.model.ScoredSearchHit
 import com.nevis.search.model.SearchHitType
@@ -15,8 +16,10 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.net.URI
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -61,7 +64,9 @@ class SearchServiceImplTest {
     @Test
     fun `client description semantic result is returned as a client hit`() {
         val embedding = floatArrayOf(0.1f, 0.2f)
-        val client = client()
+        val client = client().copy(
+            socialLinks = listOf(URI.create("https://www.linkedin.com/in/jane-doe")),
+        )
         every { clientRepository.findSearchCandidates("advisor", 50) } returns emptyList()
         every { documentRepository.findLexical("advisor", 50) } returns emptyList()
         every { embeddingProvider.embed("advisor") } returns embedding
@@ -76,7 +81,44 @@ class SearchServiceImplTest {
         val hit = result.hits.single()
         assertEquals(SearchHitType.CLIENT, hit.hit.key.type)
         assertEquals(client.id, hit.hit.key.id)
+        assertEquals(client.description, hit.hit.description)
+        assertEquals(client.socialLinks, hit.hit.socialLinks)
         assertEquals(listOf("description_semantic"), hit.matchedBy)
+    }
+
+    @Test
+    fun `client social link result includes the client social links`() {
+        val socialLinks = listOf(URI.create("https://www.linkedin.com/in/jane-doe"))
+        val client = client().copy(socialLinks = socialLinks)
+        every { clientRepository.findSearchCandidates("IN/JANE", 50) } returns listOf(
+            ClientSearchCandidate(client, 0.0, 0.0, 0.0),
+        )
+        every { documentRepository.findLexical("IN/JANE", 50) } returns emptyList()
+        every { embeddingProvider.embed("IN/JANE") } throws EmbeddingException("inference failed")
+
+        val result = service(embeddingProvider).search("IN/JANE", 20)
+
+        val hit = result.hits.single()
+        assertEquals(client.description, hit.hit.description)
+        assertEquals(socialLinks, hit.hit.socialLinks)
+        assertTrue("social_link_substring" in hit.matchedBy)
+    }
+
+    @Test
+    fun `blank client description is omitted from client hits`() {
+        val embedding = floatArrayOf(0.1f, 0.2f)
+        val client = client().copy(description = " \t ")
+        every { clientRepository.findSearchCandidates("advisor", 50) } returns emptyList()
+        every { documentRepository.findLexical("advisor", 50) } returns emptyList()
+        every { embeddingProvider.embed("advisor") } returns embedding
+        every {
+            clientRepository.findDescriptionSemantic(embedding, 0.25, 50)
+        } returns listOf(ClientSemanticCandidate(client, 0.9))
+        every { documentRepository.findSemantic(embedding, 0.25, 50) } returns emptyList()
+
+        val result = service(embeddingProvider).search("advisor", 20)
+
+        assertNull(result.hits.single().hit.description)
     }
 
     private fun client() = ClientRecord(

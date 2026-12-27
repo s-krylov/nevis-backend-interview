@@ -223,6 +223,13 @@ components:
         email:
           type: string
           format: email
+        description:
+          type: string
+        social_links:
+          type: array
+          items:
+            type: string
+            format: uri
         score:
           type: number
           format: double

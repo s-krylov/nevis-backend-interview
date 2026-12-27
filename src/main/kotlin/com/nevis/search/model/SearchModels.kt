@@ -1,5 +1,6 @@
 package com.nevis.search.model
 
+import java.net.URI
 import java.util.UUID
 
 enum class SearchHitType {
@@ -16,6 +17,8 @@ data class SearchHit(
     val snippet: String? = null,
     val name: String? = null,
     val email: String? = null,
+    val description: String? = null,
+    val socialLinks: List<URI>? = null,
     val matchedBy: List<String>,
 )
 
